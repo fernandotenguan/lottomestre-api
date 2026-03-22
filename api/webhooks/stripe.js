@@ -94,58 +94,79 @@ export default async function handler(req, res) {
         `😢 Assinatura cancelada para o cliente Stripe: ${stripeCustomerId}. Iniciando downgrade.`
       );
 
-      const { data: user, error } = await supabase
-        .from("users")
-        .select("id, name, email")
-        .eq("stripe_customer_id", stripeCustomerId)
-        .single();
+      await handleDowngrade(stripeCustomerId, subscription.ended_at || subscription.canceled_at);
+      break;
+    }
 
-      if (error || !user) {
-        console.error(
-          `❌ ERRO CRÍTICO: Não foi possível encontrar o usuário no Supabase com stripe_customer_id: ${stripeCustomerId}. Erro: ${error?.message}`
-        );
-      } else {
-        const { error: updateError } = await supabase
-          .from("users")
-          .update({ plan: "free" })
-          .eq("id", user.id);
+    // Evento: Falha no pagamento da fatura (recorrência)
+    case "invoice.payment_failed": {
+      const invoice = event.data.object;
+      const stripeCustomerId = invoice.customer;
 
-        if (updateError) {
-          console.error(
-            `❌ Erro ao reverter usuário ${user.email} para FREE:`,
-            updateError.message
-          );
-        } else {
-          console.log(
-            `✅ Usuário ${user.email} revertido para FREE com sucesso.`
-          );
+      console.log(
+        `❌ Falha de pagamento detectada para o cliente Stripe: ${stripeCustomerId}. Iniciando downgrade para FREE.`
+      );
 
-          try {
-            await sendCancellationEmail(
-              user.name,
-              user.email,
-              subscription.ended_at || subscription.canceled_at
-            );
-            console.log(`✅ E-mail de cancelamento enviado para ${user.email}`);
-          } catch (emailError) {
-            console.error(
-              "❌ Erro ao enviar e-mail de cancelamento:",
-              emailError
-            );
-          }
-        }
-      }
+      await handleDowngrade(stripeCustomerId, null);
       break;
     }
 
     // Você pode adicionar mais 'case' aqui para outros eventos no futuro,
-    // como 'invoice.payment_failed' para notificar usuários sobre falhas de pagamento.
+    // como 'invoice.payment_succeeded' para renovações bem-sucedidas.
 
     default:
       console.log(
         `Evento não tratado do tipo ${event.type}. Payload:`,
         event.data.object
       );
+  }
+
+  // Função auxiliar para rebaixar usuário no banco
+  async function handleDowngrade(stripeCustomerId, cancelDate) {
+    const { data: user, error } = await supabase
+      .from("users")
+      .select("id, name, email, plan")
+      .eq("stripe_customer_id", stripeCustomerId)
+      .single();
+
+    if (error || !user) {
+      console.error(
+        `❌ ERRO CRÍTICO: Não foi possível encontrar o usuário no banco com stripe_customer_id: ${stripeCustomerId}. Erro: ${error?.message}`
+      );
+    } else if (user.plan !== "free") {
+      const { error: updateError } = await supabase
+        .from("users")
+        .update({ plan: "free" })
+        .eq("id", user.id);
+
+      if (updateError) {
+        console.error(
+          `❌ Erro ao reverter usuário ${user.email} para FREE:`,
+          updateError.message
+        );
+      } else {
+        console.log(
+          `✅ Usuário ${user.email} revertido para FREE com sucesso.`
+        );
+
+        try {
+          // Envia o e-mail de cancelamento (adapte a função sendCancellationEmail se necessário para falhas)
+          await sendCancellationEmail(
+            user.name,
+            user.email,
+            cancelDate || Math.floor(Date.now() / 1000)
+          );
+          console.log(`✅ E-mail de notificação de downgrade enviado para ${user.email}`);
+        } catch (emailError) {
+          console.error(
+            "❌ Erro ao enviar e-mail de notificação de downgrade:",
+            emailError
+          );
+        }
+      }
+    } else {
+      console.log(`❕ Usuário ${user.email} já está como FREE. Nenhuma ação necessária.`);
+    }
   }
 
   // Responde ao Stripe com sucesso para confirmar o recebimento
