@@ -27,7 +27,7 @@ export default async function handler(req, res) {
       "https://www.googleapis.com/oauth2/v3/userinfo",
       {
         headers: { Authorization: `Bearer ${token}` },
-      }
+      },
     );
 
     if (!googleResponse.ok) {
@@ -53,7 +53,7 @@ export default async function handler(req, res) {
     // 1. VERIFICAÇÃO VIP PRIMEIRO!
     if (vipEmails.includes(googleUser.email)) {
       console.log(
-        `👑 Usuário VIP detectado: ${googleUser.email}. Concedendo acesso premium.`
+        `👑 Usuário VIP detectado: ${googleUser.email}. Concedendo acesso premium.`,
       );
 
       // Retornamos imediatamente o status premium, sem tocar no banco de dados.
@@ -71,7 +71,7 @@ export default async function handler(req, res) {
 
     // 2. Se não for VIP, executa a lógica normal do Supabase
     console.log(
-      `👤 Usuário normal detectado: ${googleUser.email}. Verificando no banco de dados.`
+      `👤 Usuário normal detectado: ${googleUser.email}. Verificando no banco de dados.`,
     );
 
     let { data: user, error } = await supabase
@@ -90,6 +90,7 @@ export default async function handler(req, res) {
         .insert({
           email: googleUser.email,
           name: googleUser.name,
+          plan: "free",
         })
         .select()
         .single();
@@ -102,7 +103,7 @@ export default async function handler(req, res) {
       console.log(`✅ Novo usuário criado: ${user.email}`);
     } else {
       console.log(
-        `👤 Usuário existente encontrado: ${user.email}, Plano: ${user.plan}`
+        `👤 Usuário existente encontrado: ${user.email}, Plano: ${user.plan}`,
       );
     }
 
