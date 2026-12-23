@@ -48,6 +48,7 @@ export default async function handler(req, res) {
       "matheus.cherutti25@gmail.com",
       "brunnoz77@gmail.com",
       "goncalvesdasilva.felipe@gmail.com",
+      "bruno.poli2502@gmail.com",
     ];
 
     // 1. VERIFICAÇÃO VIP PRIMEIRO!
